@@ -47,7 +47,7 @@ tables, code blocks and rendered PDF after changing the manual.
 
 The CI matrix keeps the existing Linux Python 3.10 and 3.14 jobs. It also checks
 minimum dependencies on Linux Python 3.10 and current compatible dependencies on
-Windows Python 3.14. At most two jobs run together. Each job runs the full suite,
+Windows Python 3.14. Up to four jobs run together. Each job runs the full suite,
 builds both distributions and tests a new wheel installation outside the checkout.
 These lanes test selected combinations, not every version allowed by the metadata.
 
