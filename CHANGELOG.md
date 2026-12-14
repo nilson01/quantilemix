@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a restricted named-data interface for quadratic Gaussian fixed-cut bootstrap fits, with saved category coding and conditional predictions.
+
 ## 0.1.1
 
 - Use consistent package descriptions across the manual, website and package metadata.
