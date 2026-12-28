@@ -43,6 +43,7 @@ class QuadraticGaussianBootstrapResult:
     pairwise_interactions: bool
     covariate_interactions: bool
     _quantization: QuantizationResult = field(repr=False)
+    _formula_schema: Any = field(default=None, repr=False)
     reference_version: str = "2.19.6"
     family: str = "gaussian"
     method: str = "fixed_cut_quadratic_row_bootstrap"
@@ -62,6 +63,48 @@ class QuadraticGaussianBootstrapResult:
 
     def transform(self, exposures: Any) -> QuantizationResult:
         return self._quantization.transform(exposures)
+
+    @property
+    def formula(self) -> str | None:
+        return None if self._formula_schema is None else self._formula_schema.formula
+
+    @property
+    def training_row_indices(self) -> tuple[int, ...] | None:
+        return None if self._formula_schema is None else self._formula_schema.training_row_indices
+
+    @property
+    def original_row_count(self) -> int | None:
+        return None if self._formula_schema is None else self._formula_schema.original_row_count
+
+    @property
+    def categorical_levels(self):
+        from types import MappingProxyType
+        return MappingProxyType({} if self._formula_schema is None else
+                                dict(self._formula_schema.category_levels))
+
+    def transform_data(self, data: Any) -> QuantizationResult:
+        """Apply saved exposure cuts to named columns."""
+        if self._formula_schema is None:
+            raise ValueError("transform_data requires a formula fit")
+        from ._formula import formula_exposures
+        return self.transform(formula_exposures(data, self._formula_schema))
+
+    def predict_data(self, data: Any) -> np.ndarray:
+        """Conditional fitted means with saved cuts and categorical coding."""
+        if self._formula_schema is None:
+            raise ValueError("predict_data requires a formula fit")
+        from ._formula import formula_matrices
+        x, covariates = formula_matrices(data, self._formula_schema)
+        scores = self.transform(x).scores
+        z = np.empty((len(scores), 0)) if covariates is None else covariates.values
+        adjustment = _quadratic_adjustment(scores, z, self.pairwise_interactions,
+                                           self.covariate_interactions)
+        design = np.column_stack((np.ones(len(scores)), scores, adjustment))
+        with np.errstate(over="ignore", invalid="ignore"):
+            values = design @ self.conditional_coefficients
+        if not np.isfinite(values).all():
+            raise ValueError("prediction is nonfinite; check the new inputs")
+        return _readonly(values)
 
     def effect_at(self, level: int) -> float:
         """Mean difference from joint level ``level`` to ``level + 1``."""
@@ -96,6 +139,12 @@ class QuadraticGaussianBootstrapResult:
 def _conditional(y: np.ndarray, scores: np.ndarray, z: np.ndarray,
                  alpha: float, pairwise_interactions: bool,
                  covariate_interactions: bool):
+    adjustment = _quadratic_adjustment(scores, z, pairwise_interactions,
+                                       covariate_interactions)
+    return fit(y, scores, adjustment, q=None, alpha=alpha)
+
+
+def _quadratic_adjustment(scores, z, pairwise_interactions, covariate_interactions):
     products = (scores[:, i] * scores[:, j]
                 for i in range(scores.shape[1]) for j in range(i + 1, scores.shape[1]))
     terms = [scores * scores]
@@ -104,8 +153,7 @@ def _conditional(y: np.ndarray, scores: np.ndarray, z: np.ndarray,
     if covariate_interactions:
         terms.extend((scores[:, i]*z[:, j])[:, None]
                      for i in range(scores.shape[1]) for j in range(z.shape[1]))
-    squares_and_adjustment = np.column_stack((*terms, z))
-    return fit(y, scores, squares_and_adjustment, q=None, alpha=alpha)
+    return np.column_stack((*terms, z))
 
 
 def _levels(transformation: QuantizationResult) -> np.ndarray:

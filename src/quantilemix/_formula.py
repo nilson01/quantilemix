@@ -328,3 +328,43 @@ def fit_bootstrap_formula(
         original_n = len(rows)
     schema = replace(schema, training_row_indices=rows, original_row_count=original_n)
     return replace(result, point_fit=replace(point, _formula_schema=schema))
+
+
+def fit_quadratic_bootstrap_formula(
+    formula: str, data: Mapping[str, Any], exposures: Sequence[str], *,
+    q: int | None = 4, breaks: Any = None, alpha: float = 0.05,
+    B: int = 200, seed: int | None = None, missing: str = "raise",
+    pairwise_interactions: bool = False, covariate_interactions: bool = False,
+):
+    """Fit the quadratic Gaussian fixed-cut bootstrap from named columns.
+
+    Use additive exposure names and numeric or C(name) adjustment terms.
+    Exposure squares are automatic; interaction flags follow the array API.
+    With missing='drop', cuts use observed exposures before complete-row removal.
+    Weights and clusters are unsupported, as in the quadratic array backend.
+    """
+    from ._quadratic import fit_quadratic_bootstrap
+
+    schema = _parse(formula, exposures)
+    if missing not in ("raise", "drop"):
+        raise ValueError("missing must be 'raise' or 'drop'")
+    automatic_cuts = missing == "drop" and breaks is None and q is not None
+    if missing == "drop":
+        data, _, breaks, rows, original_n = _drop_missing_rows(
+            data, schema, None, q, breaks
+        )
+    x, z, schema = formula_matrices(data, schema, training=True)
+    outcome = _numeric(data, schema.outcome, len(x.values))
+    result = fit_quadratic_bootstrap(
+        outcome, x, z, q=q, breaks=breaks, alpha=alpha, B=B, seed=seed,
+        pairwise_interactions=pairwise_interactions,
+        covariate_interactions=covariate_interactions,
+    )
+    if automatic_cuts and breaks is not None:
+        result = replace(result, _quantization=replace(
+            result._quantization, mode="quantile", q=int(q)))
+    if missing == "raise":
+        rows = tuple(range(len(x.values)))
+        original_n = len(rows)
+    schema = replace(schema, training_row_indices=rows, original_row_count=original_n)
+    return replace(result, _formula_schema=schema)

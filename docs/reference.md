@@ -501,6 +501,15 @@ other outcome families.
 
 ### Quadratic Gaussian bootstrap check
 
+The named-data interface is `fit_quadratic_bootstrap_formula(formula, data,
+exposures, ...)`. Use additive names such as `"y ~ x1 + x2 + C(group)"`;
+exposure squares are added automatically. The interaction flags follow the
+array interface. `missing="drop"` removes incomplete model rows after automatic
+cuts are estimated from observed exposures. Weights and clusters are unsupported.
+The result retains row positions and category levels. `transform_data(data)`
+reuses exposure cuts; `predict_data(data)` returns conditional fitted means with
+saved category coding. These means differ from the marginal joint-response curve.
+
 `fit_quadratic_bootstrap` fits linear and squared terms for every exposure
 score. Under a joint intervention setting all scores to level \(a\), its
 marginal mean is a degree-two polynomial. Two fixed cases from isolated
